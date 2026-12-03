@@ -1,9 +1,10 @@
 // The race: four cars on the circuit, lap counting, finishing, standing order and the
-// little tyre-mark / dust effects that make the screenshots alive.
+// little tyre-mark / dust effects that make the screenshots alive. Now with power-ups,
+// particle effects (drift, crash, oil, boost), and enhanced collisions.
 
-import { TOTAL_LAPS, RIVALS, PLAYER, CAR } from './config.js';
+import { TOTAL_LAPS, RIVALS, PLAYER, CAR, POWERUPS, PARTICLES } from './config.js';
 import { clamp, wrapAngle, lerp } from './math.js';
-import { createCarState, stepCar, speed } from './car.js';
+import { createCarState, stepCar, speed, applyPowerup, triggerHitFlash } from './car.js';
 import { driveAI } from './ai.js';
 
 /** Push the car back towards the centreline when it has wandered miles away. */
@@ -22,7 +23,7 @@ function contain(car, track) {
 }
 
 /** Simple circle-circle push-apart between the four cars. */
-function resolveCollisions(cars) {
+function resolveCollisions(cars, state) {
   const r = CAR.width * 0.7;
   for (let i = 0; i < cars.length; i++) {
     for (let j = i + 1; j < cars.length; j++) {
@@ -40,6 +41,161 @@ function resolveCollisions(cars) {
         // Damp a bit so we don't bounce forever.
         a.vx *= 0.8; a.vy *= 0.8;
         b.vx *= 0.8; b.vy *= 0.8;
+        // Trigger hit flash for visual feedback.
+        triggerHitFlash(a);
+        triggerHitFlash(b);
+        // Spawn collision particles.
+        spawnCrashParticles(state, (a.x + b.x) * 0.5, (a.y + b.y) * 0.5, a.angle);
+      }
+    }
+  }
+}
+
+/** Spawn drift particles. */
+function spawnDriftParticles(state, car) {
+  if (state.particles.length >= PARTICLES.maxCount) return;
+  const ang = car.angle;
+  const rx = Math.cos(ang + Math.PI / 2);
+  const ry = Math.sin(ang + Math.PI / 2);
+  const backX = car.x - Math.cos(ang) * (CAR.length * 0.45);
+  const backY = car.y - Math.sin(ang) * (CAR.length * 0.45);
+  const count = Math.random() < PARTICLES.driftSpawnRate ? 2 : 0;
+  for (let i = 0; i < count; i++) {
+    const side = Math.random() < 0.5 ? 1 : -1;
+    state.particles.push({
+      x: backX + rx * side * (4 + Math.random() * 3),
+      y: backY + ry * side * (4 + Math.random() * 3),
+      vx: (Math.random() - 0.5) * 30,
+      vy: (Math.random() - 0.5) * 30,
+      life: 0.4 + Math.random() * 0.3,
+      maxLife: 0.7,
+      size: 2 + Math.random() * 2,
+      type: 'drift',
+      color: PARTICLES.driftSpawnRate > 0.1 ? '#5aa3ff' : '#ffcf5a',
+    });
+  }
+}
+
+/** Spawn crash/spark particles. */
+function spawnCrashParticles(state, x, y, angle) {
+  for (let i = 0; i < PARTICLES.crashSpawnCount; i++) {
+    if (state.particles.length >= PARTICLES.maxCount) break;
+    const ang = angle + (Math.random() - 0.5) * Math.PI * 0.8;
+    const spd = 80 + Math.random() * 120;
+    state.particles.push({
+      x, y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      life: 0.5 + Math.random() * 0.4,
+      maxLife: 0.9,
+      size: 2 + Math.random() * 3,
+      type: 'spark',
+      color: '#ffcf5a',
+    });
+  }
+  // Add some smoke.
+  for (let i = 0; i < 6; i++) {
+    if (state.particles.length >= PARTICLES.maxCount) break;
+    state.particles.push({
+      x: x + (Math.random() - 0.5) * 16,
+      y: y + (Math.random() - 0.5) * 16,
+      vx: (Math.random() - 0.5) * 20,
+      vy: (Math.random() - 0.5) * 20,
+      life: 0.6 + Math.random() * 0.5,
+      maxLife: 1.1,
+      size: 6 + Math.random() * 8,
+      type: 'smoke',
+      color: '#3a3a3a',
+    });
+  }
+}
+
+/** Spawn boost particles. */
+function spawnBoostParticles(state, car) {
+  if (state.particles.length >= PARTICLES.maxCount) return;
+  const ang = car.angle;
+  const backX = car.x - Math.cos(ang) * (CAR.length * 0.5);
+  const backY = car.y - Math.sin(ang) * (CAR.length * 0.5);
+  for (let i = 0; i < 3; i++) {
+    if (state.particles.length >= PARTICLES.maxCount) break;
+    state.particles.push({
+      x: backX + (Math.random() - 0.5) * 10,
+      y: backY + (Math.random() - 0.5) * 10,
+      vx: -Math.cos(ang) * (50 + Math.random() * 50) + (Math.random() - 0.5) * 30,
+      vy: -Math.sin(ang) * (50 + Math.random() * 50) + (Math.random() - 0.5) * 30,
+      life: 0.3 + Math.random() * 0.2,
+      maxLife: 0.5,
+      size: 3 + Math.random() * 3,
+      type: 'boost',
+      color: '#00ff88',
+    });
+  }
+}
+
+/** Spawn oil slick particles. */
+function spawnOilParticles(state, car) {
+  if (state.particles.length >= PARTICLES.maxCount) return;
+  if (Math.random() < PARTICLES.oilSpawnRate) {
+    state.particles.push({
+      x: car.x + (Math.random() - 0.5) * 20,
+      y: car.y + (Math.random() - 0.5) * 20,
+      vx: (Math.random() - 0.5) * 10,
+      vy: (Math.random() - 0.5) * 10,
+      life: 0.8 + Math.random() * 0.5,
+      maxLife: 1.3,
+      size: 4 + Math.random() * 4,
+      type: 'oil',
+      color: '#1a1a1a',
+    });
+  }
+}
+
+/** Update all particles. */
+function updateParticles(state, dt) {
+  for (const p of state.particles) {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= 0.98;
+    p.vy *= 0.98;
+    p.life -= dt;
+    // Fade and shrink.
+    const ratio = p.life / p.maxLife;
+    p.alpha = Math.max(0, ratio);
+    p.currentSize = p.size * ratio;
+  }
+  // Remove dead particles.
+  let i = 0;
+  while (i < state.particles.length) {
+    if (state.particles[i].life <= 0) {
+      state.particles.splice(i, 1);
+    } else {
+      i++;
+    }
+  }
+}
+
+/** Check and apply power-ups for a car. */
+function checkPowerups(car, track, dt) {
+  for (const pu of track.powerups) {
+    if (!pu.active) {
+      pu.cooldown -= dt;
+      if (pu.cooldown <= 0) {
+        pu.active = true;
+      }
+      continue;
+    }
+    const dx = car.x - pu.x;
+    const dy = car.y - pu.y;
+    const dist2 = dx * dx + dy * dy;
+    if (dist2 <= pu.radius * pu.radius) {
+      if (pu.type === 'boost') {
+        applyPowerup(car, 'boost', { duration: 1.2, strength: pu.strength });
+        pu.active = false;
+        pu.cooldown = pu.cooldown || 3.0;
+      } else if (pu.type === 'oil') {
+        applyPowerup(car, 'oil', { duration: pu.duration, gripMult: pu.gripMult });
+        pu.active = false;
+        pu.cooldown = pu.cooldown || 3.0;
       }
     }
   }
@@ -68,8 +224,8 @@ function createRaceState(track) {
     const lane = slot.side * 9;
     if (slot.isPlayer) {
       cars.push(createCarState(
-        0, p.x + n.x * lane, p.y + n.y * lane, Math.atan2(t.y, t.x),
-        true, PLAYER.name, PLAYER.color
+          0, p.x + n.x * lane, p.y + n.y * lane, Math.atan2(t.y, t.x),
+          true, PLAYER.name, PLAYER.color
       ));
     } else {
       const r = RIVALS[slot.isRival];
@@ -93,6 +249,8 @@ function createRaceState(track) {
   const marks = [];
   // Dust puffs off-road: {x, y, r, alpha}.
   const dust = [];
+  // Particle effects: drift, crash, boost, oil, smoke.
+  const particles = [];
 
   return {
     track,
@@ -100,6 +258,7 @@ function createRaceState(track) {
     time: 0,
     marks,
     dust,
+    particles,
     phase: 'grid',     // grid | countdown | race | paused | result
     countdown: 3,
     finished: false,
@@ -139,9 +298,21 @@ export function createRace(track) {
     // Step every car.
     for (let i = 0; i < state.cars.length; i++) {
       const car = state.cars[i];
-      const control = car.isPlayer ? input : driveAI(car, track, dt, RIVALS[car.rivalIndex]);
+      const control = car.isPlayer ? input : driveAI(car, track, dt, RIVALS[car.rivalIndex], car.lap + 1);
       const onSurf = track.onTrack(car.x, car.y, car.lastIdx).on;
-      stepCar(car, control, dt, onSurf);
+      stepCar(car, control, dt, onSurf, track);
+
+      // Power-up check (for all cars).
+      checkPowerups(car, track, dt);
+
+      // Boost particles when active.
+      if (car.powerupEffect && car.powerupEffect.type === 'boost' && Math.random() < PARTICLES.boostSpawnRate) {
+        spawnBoostParticles(state, car);
+      }
+      // Oil particles when active.
+      if (car.powerupEffect && car.powerupEffect.type === 'oil') {
+        spawnOilParticles(state, car);
+      }
 
       // Progress bookkeeping.
       const { idx } = track.nearest(car.x, car.y, car.lastIdx);
@@ -165,7 +336,7 @@ export function createRace(track) {
 
     // Containment and collisions.
     for (const c of state.cars) contain(c, track);
-    resolveCollisions(state.cars);
+    resolveCollisions(state.cars, state);
 
     // Tyre marks / dust from the player (keeps the arrays small).
     const player = state.cars[0];
@@ -183,6 +354,9 @@ export function createRace(track) {
         x: backX - rx * 5, y: backY - ry * 5, a: ang, life: 1.0,
       });
       if (state.marks.length > 300) state.marks.splice(0, state.marks.length - 300);
+
+      // Drift particles!
+      spawnDriftParticles(state, player);
     }
     if (!onSurf && Math.random() < 0.35) {
       state.dust.push({
@@ -205,6 +379,9 @@ export function createRace(track) {
       const i = state.dust.findIndex(d => d.life > 0);
       if (i > 0) state.dust.splice(0, i);
     }
+
+    // Update particles.
+    updateParticles(state, dt);
 
     // Finish detection: first car to complete TOTAL_LAPS.
     for (const car of state.cars) {

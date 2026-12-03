@@ -2,7 +2,7 @@
 // tangents, normals, cumulative arc length and an exact lap length. Everything the
 // physics, the opponents and the renderer need lives here.
 
-import { TRACK } from './config.js';
+import { TRACK, POWERUPS } from './config.js';
 import { clamp, wrapAngle } from './math.js';
 
 /** Build the track once; the result is immutable and safe to share everywhere. */
@@ -114,6 +114,13 @@ export function buildTrack() {
     return { x: p.x, y: p.y, tx: t.x, ty: t.y, nx: n.x, ny: n.y };
   })();
 
+  // Resolve power-up world positions from config indices.
+  const powerups = POWERUPS.map(pu => {
+    const p = pointAt(pu.idx);
+    const n = normalAt(pu.idx);
+    return { ...pu, x: p.x, y: p.y, nx: n.x, ny: n.y, active: true, cooldown: 0 };
+  });
+
   return {
     N,
     halfW,
@@ -127,5 +134,6 @@ export function buildTrack() {
     nearest,
     onTrack,
     startLine,
+    powerups,
   };
 }

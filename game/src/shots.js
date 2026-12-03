@@ -72,21 +72,26 @@ export async function runShot(name) {
 
   let view;
   if (name === 'start') {
-    // Cover: just past the first corner, pack still close, decent speed.
-    advance(race, track, 7.0);
-    view = makeView(race, 'race', null);
+    // Cover: FIRST SCREENSHOT - strongest cover. Race start, pack tight, dust/particles,
+    // just after 3-2-1-GO, all 4 cars visible, dramatic moment. ~3.5 seconds in.
+    advance(race, track, 4.0);
+    // Add a banner to show the GO moment.
+    const banner = { text: 'GO!', sub: '', color: '#ffcf5a', t: 1.0, life: 1.0 };
+    view = makeView(race, 'race', banner);
   } else if (name === 'play') {
-    // Mid-race: cars spread out, tyre marks and dust from hard cornering.
-    advance(race, track, 22.0);
+    // Mid-race: cars spread out, drift particles, tyre marks, power-ups visible,
+    // boost/oil zones in action. ~18 seconds in (lap 2, tight corner).
+    advance(race, track, 18.0);
     view = makeView(race, 'race', null);
   } else if (name === 'finish') {
-    // Simulate enough time for ~3 laps, then show the moment of crossing the line.
-    advance(race, track, 62.0);
+    // Finish line crossing: player crossing line on final lap, rivals close behind,
+    // particles, dramatic. ~55 seconds in.
+    advance(race, track, 55.0);
     const banner = { text: 'FINISH', sub: `LAP ${TOTAL_LAPS}/${TOTAL_LAPS}`, color: '#ffcf5a', t: 1.2, life: 1.2 };
     view = makeView(race, 'race', banner);
   } else if (name === 'result') {
     // Same simulation, then the results screen with best lap + standings.
-    advance(race, track, 62.0);
+    advance(race, track, 55.0);
     view = makeView(race, 'result', null);
   } else {
     throw new Error(`unknown shot: ${name}`);

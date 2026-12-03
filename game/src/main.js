@@ -38,6 +38,9 @@ function bootGame() {
   // Best lap from localStorage.
   let bestLap = Number(localStorage.getItem(BEST_KEY)) || null;
 
+  // Countdown beep tracking.
+  let lastCountdownInt = 4;
+
   /** The core loop. */
   function frame(now) {
     if (lastTime === 0) lastTime = now;
@@ -50,8 +53,10 @@ function bootGame() {
     // Pause toggle from input.
     if (controls.paused && phase === 'race') {
       phase = 'paused';
+      renderer.startTransition(true);
     } else if (controls.paused && phase === 'paused') {
       phase = 'race';
+      renderer.startTransition(false);
     }
 
     // Audio unlock on any interaction.
@@ -64,19 +69,24 @@ function bootGame() {
       if (controls.action) {
         phase = 'countdown';
         countdown = 3;
+        lastCountdownInt = 4;
         race.reset();
+        renderer.startTransition(false); // fade out title
       }
     } else if (phase === 'countdown') {
       countdown -= dt;
       const step = Math.ceil(countdown);
-      if (step >= 0 && step <= 3 && Math.abs(countdown - step) < dt) {
+      // Play beep on each integer tick.
+      if (step !== lastCountdownInt && step >= 0 && step <= 3) {
         countdownBeep(3 - step);
+        lastCountdownInt = step;
       }
       if (countdown <= 0) {
         phase = 'race';
         countdown = 0;
         race.state.phase = 'race';
         race.state.countdown = 0;
+        renderer.startTransition(true); // fade in race
       }
     } else if (phase === 'race') {
       // Fixed-step simulation.
@@ -90,12 +100,28 @@ function bootGame() {
       const kmh = Math.hypot(player.vx, player.vy) * 0.65;
       setEngine(kmh / 220, controls.throttle);
       setScreech(player.slip);
+
+      // Update screen transitions.
+      renderer.updateTransition(STEP);
+
+      // Trigger screen shake on collisions (handled via events in world).
+      // Could check for recent collisions here if needed.
     } else if (phase === 'result') {
+      renderer.updateTransition(STEP);
       if (controls.action) {
         phase = 'title';
         race.reset();
         bestLap = Number(localStorage.getItem(BEST_KEY)) || null;
+        renderer.startTransition(true);
       }
+    } else if (phase === 'paused') {
+      renderer.updateTransition(STEP);
+    }
+
+    // Update banner timer.
+    if (banner) {
+      banner.t -= dt;
+      if (banner.t <= 0) banner = null;
     }
 
     // Build the view for the renderer.
@@ -134,6 +160,7 @@ function bootGame() {
           bestLap = e.car.bestLap;
           localStorage.setItem(BEST_KEY, String(bestLap));
         }
+        renderer.startTransition(false); // fade to result
       }
     }
   }

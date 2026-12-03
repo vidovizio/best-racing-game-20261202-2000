@@ -39,6 +39,17 @@ export const TRACK = {
   ],
 };
 
+/** Power-up zones placed along the track (sample index, type, radius). */
+export const POWERUPS = [
+  // Boost pads (green) - speed burst
+  { idx: 45, type: 'boost', radius: 28, strength: 1.35, cooldown: 3.0 },
+  { idx: 180, type: 'boost', radius: 28, strength: 1.3, cooldown: 3.0 },
+  { idx: 290, type: 'boost', radius: 28, strength: 1.25, cooldown: 3.0 },
+  // Oil/slow zones (dark slick) - traction loss
+  { idx: 110, type: 'oil', radius: 32, gripMult: 0.25, duration: 2.5 },
+  { idx: 240, type: 'oil', radius: 32, gripMult: 0.3, duration: 2.0 },
+];
+
 /** The car's arcade physics: speeds in field pixels a second, angles in radians. */
 export const CAR = {
   length: 34,
@@ -53,6 +64,10 @@ export const CAR = {
   driftGrip: 1.5,
   offroadDrag: 3.4,
   offroadSpeed: 0.55,
+  /** Drift bonus: when slip in sweet spot, extra forward thrust. */
+  driftBonusAccel: 180,
+  driftBonusSlipMin: 0.35,
+  driftBonusSlipMax: 0.75,
   /** Field pixels a second shown as km/h: maxSpeed lands near 218 on the dial. */
   kmhPerPixel: 0.65,
   maxKmh: 220,
@@ -60,15 +75,24 @@ export const CAR = {
 
 /** The three opponents: names, liveries, lane preference and how hard they push. */
 export const RIVALS = [
-  { name: 'VEX', color: '#ff4d6d', accent: '#ffd0d8', skill: 0.965, lane: -7 },
-  { name: 'ORIN', color: '#9d6bff', accent: '#e2d6ff', skill: 0.945, lane: 8 },
-  { name: 'TALON', color: '#59e07a', accent: '#d6ffe1', skill: 0.985, lane: -2 },
+  { name: 'VEX', color: '#ff4d6d', accent: '#ffd0d8', skill: 0.965, lane: -7, aggression: 1.05 },
+  { name: 'ORIN', color: '#9d6bff', accent: '#e2d6ff', skill: 0.945, lane: 8, aggression: 0.98 },
+  { name: 'TALON', color: '#59e07a', accent: '#d6ffe1', skill: 0.985, lane: -2, aggression: 1.02 },
 ];
 
 export const PLAYER = { name: 'YOU', color: '#39e1ff', accent: '#eafcff' };
 
 /** Where the best lap is kept between visits (this browser only). */
 export const BEST_KEY = 'apex-rift.bestlap';
+
+/** Particle system constants. */
+export const PARTICLES = {
+  maxCount: 500,
+  driftSpawnRate: 0.15,
+  crashSpawnCount: 18,
+  oilSpawnRate: 0.25,
+  boostSpawnRate: 0.12,
+};
 
 export const PALETTE = {
   backdrop: '#080b10',
@@ -84,6 +108,12 @@ export const PALETTE = {
   muted: '#8fa0ae',
   accent: '#39e1ff',
   gold: '#ffcf5a',
+  boost: '#00ff88',
+  oil: '#1a1a1a',
+  particleDrift: '#5aa3ff',
+  particleDust: '#c9b896',
+  particleSpark: '#ffcf5a',
+  particleSmoke: '#3a3a3a',
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
